@@ -29,7 +29,7 @@ class DialogRenderingTest {
  private fun open(a:SettingsActivity,count:Int):Dialog {
   val choose=SettingsActivity::class.java.declaredMethods.first{it.name=="choose"}.apply{isAccessible=true}
   val callback:(Int)->Unit={}
-  choose.invoke(a,"خيارات العرض",List(count){"الخيار ${it+1}"},0,false,null,null,callback)
+  choose.invoke(a,"خيارات العرض",List(count){"الخيار ${it+1}"},0,false,null,null,true,callback)
   idle();return ShadowDialog.getLatestDialog()
  }
  private fun draw(dialog:Dialog,name:String):Pair<Bitmap,View> {

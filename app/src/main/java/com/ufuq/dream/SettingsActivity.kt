@@ -14,7 +14,16 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.Window
 import android.view.inputmethod.InputMethodManager
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import com.ufuq.dream.smart.PrayerCacheState
+import com.ufuq.dream.smart.PrayerCacheStatusReader
+import com.ufuq.dream.smart.SaudiCities
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import android.widget.*
 
 /** Consumer studio: three groups, one large renderer, one explicit save transaction. */
@@ -29,6 +38,10 @@ class SettingsActivity : Activity() {
     private lateinit var help: TextView
     private lateinit var actions: LinearLayout
     private lateinit var save: TextView
+    private lateinit var fullScreenPreview: TextView
+    private lateinit var quickSetup: TextView
+    private val prayerCacheStatus by lazy { PrayerCacheStatusReader(this) }
+    private var unobservePrayerCache: (() -> Unit)? = null
     private val tabs = mutableListOf<View>()
     private var firstRow: View? = null
     private var section = 0
@@ -92,7 +105,23 @@ class SettingsActivity : Activity() {
             layoutDirection = AppLanguage.direction(draft.current.language)
             setPadding(ui.dp(32), ui.dp(20), ui.dp(32), ui.dp(16))
         }
-        root.addView(ui.text("أُفُق   /   هدوء المكان", 25f), LinearLayout.LayoutParams(-1, ui.dp(42)))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(ui.text("أُفُق   /   هدوء المكان", 25f), LinearLayout.LayoutParams(0, -1, 1f))
+        fullScreenPreview = button("جرّب أفق بملء الشاشة", "full_screen_preview") {
+            openFullScreenPreview()
+        }.apply {
+            minWidth = ui.dp(210)
+            setOnFocusChangeListener { view, focused -> view.background = ui.surface(focused, true) }
+        }
+        header.addView(fullScreenPreview, LinearLayout.LayoutParams(-2, -1))
+        quickSetup = button("إعداد سريع", "quick_setup") { showQuickSetup() }.apply {
+            minWidth = ui.dp(110)
+        }
+        header.addView(quickSetup, LinearLayout.LayoutParams(-2, -1).apply { marginStart = ui.dp(8) })
+        root.addView(header, LinearLayout.LayoutParams(-1, ui.dp(48)).apply { bottomMargin = ui.dp(4) })
         val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -196,6 +225,11 @@ class SettingsActivity : Activity() {
                 row("night", "خفض السطوع ليلاً", "يخفّت الصورة والنص تدريجياً بعد العاشرة مساءً.", if (s.nightDim) "مفعّل" else "متوقف") {
                     change("night", if (s.nightDim) "أُوقف خفض السطوع الليلي" else "فُعّل خفض السطوع الليلي") { copy(nightDim = !nightDim) }
                 }
+                row("night_profile", "وضع الليل التلقائي",
+                    "من ١٠ مساءً إلى ٦:٣٠ صباحًا: خلفية هادئة وساعة والصلاة القادمة فقط.",
+                    if(s.nightProfile) "مفعّل" else "متوقف") {
+                    change("night_profile", "تغيّر وضع الليل؛ احفظ للتأكيد") { copy(nightProfile = !nightProfile) }
+                }
                 if(videoPickerAvailable && (s.backgroundType!=0 || MediaLibrary.clips.isEmpty())) row("import_video", "إضافة فيديو من ملفاتك", "MP4 صامت · H.264 · حتى ١٠٨٠p و٣ دقائق و١٢٨ MiB.", if (importing) "جارٍ الفحص" else "اختيار") {
                     if (!importing) choose("لدي حق استخدام الفيديو محليًا", listOf("رجوع", "اختيار فيديو"), 0) {
                         if (it == 1) {
@@ -268,6 +302,10 @@ class SettingsActivity : Activity() {
                         choose("مصدر المواقيت",listOf("AlAdhan · يتصل بعد الحفظ","حساب محلي تقريبي"),smart.prayerSource){i -> change("prayer_source","تغيّر مصدر المواقيت؛ لن يُحفظ حتى تختار الحفظ"){copy(smart=smart.copy(prayerSource=i))} }
                     }
                     city("prayer_city","مدينة الصلاة",smart.prayerCity,true)
+                    rows.addView(ui.text("",14f,true).apply {
+                        tag = "prayer_cache_status"
+                        setPadding(ui.dp(16), ui.dp(2), ui.dp(8), ui.dp(9))
+                    })
                     row("prayer_method","طريقة الحساب","اختر الطريقة المتبعة لديك؛ لا تتغير تلقائيًا.",if(smart.prayerMethod==0)"أم القرى" else "رابطة العالم الإسلامي") {
                         choose("حساب تقريبي؛ طابق جدول مسجدك",listOf("أم القرى · فجر ١٨٫٥°","رابطة العالم الإسلامي"),smart.prayerMethod){i -> change("prayer_method","تغيّرت طريقة حساب الصلاة"){copy(smart=smart.copy(prayerMethod=i))} }
                     }
@@ -341,30 +379,137 @@ class SettingsActivity : Activity() {
         ui.themeIndex = draft.current.theme
         root.setBackgroundColor(ThemeManager.get(ui.themeIndex).base)
         tabs.forEachIndexed { index, tab -> tab.background = ui.surface(tab.hasFocus(), index == section) }
+        fullScreenPreview.background = ui.surface(fullScreenPreview.hasFocus(), true)
     }
     private fun updateUi(message: String? = null) {
         if (message != null) feedback.text = tr(message)
         actions.visibility = if (draft.dirty) View.VISIBLE else View.GONE
         save.background = ui.surface(save.hasFocus(), true)
         val last = if(rows.childCount>0)rows.getChildAt(rows.childCount-1) else null
-        tabs.forEach {it.nextFocusDownId=firstRow?.id ?: View.NO_ID}
+        val rtl = AppLanguage.direction(draft.current.language) == View.LAYOUT_DIRECTION_RTL
+        fullScreenPreview.nextFocusLeftId = if (rtl) quickSetup.id else View.NO_ID
+        fullScreenPreview.nextFocusRightId = if (rtl) View.NO_ID else quickSetup.id
+        quickSetup.nextFocusLeftId = if (rtl) View.NO_ID else fullScreenPreview.id
+        quickSetup.nextFocusRightId = if (rtl) fullScreenPreview.id else View.NO_ID
+        fullScreenPreview.nextFocusDownId = tabs[section].id
+        quickSetup.nextFocusDownId = tabs[section].id
+        tabs.forEach {
+            it.nextFocusUpId = fullScreenPreview.id
+            it.nextFocusDownId = firstRow?.id ?: View.NO_ID
+        }
         if(draft.dirty && last!=null) {
             last.nextFocusDownId=save.id
             save.nextFocusUpId=last.id
             root.findViewWithTag<View>("cancel").nextFocusUpId=last.id
         }
         UfuqFonts.apply(root,draft.current)
+        refreshPrayerCacheStatus()
         studio.refresh()
     }
+
+    private fun refreshPrayerCacheStatus() {
+        val label = rows.findViewWithTag<TextView>("prayer_cache_status") ?: return
+        val status = prayerCacheStatus.status(draft.current.smart, System.currentTimeMillis())
+        val language = draft.current.language
+        val day = status.through?.format(
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                .withLocale(if (language == "en") Locale.ENGLISH else Locale.forLanguageTag("ar-SA"))
+        ).orEmpty()
+        val detail = when (status.state) {
+            PrayerCacheState.SAVED -> "المواقيت محفوظة حتى $day"
+            PrayerCacheState.SAVED_DAY -> "مواقيت اليوم محفوظة فقط"
+            PrayerCacheState.LOCAL_CALCULATION -> "حساب محلي دون إنترنت"
+            PrayerCacheState.EXPIRED -> "انتهت المواقيت المحفوظة"
+            PrayerCacheState.NOT_SAVED -> "لا توجد مواقيت محفوظة لهذا الاختيار"
+            PrayerCacheState.INVALID_CLOCK -> "تحقّق من تاريخ ووقت التلفزيون"
+            PrayerCacheState.DISABLED -> ""
+        }
+        label.text = tr("${status.city.arabic} · $detail")
+    }
+
+    private fun openFullScreenPreview() {
+        // Preview uses saved settings only, even when a draft is open.
+        startActivity(Intent(this, PreviewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+
+    private fun showQuickSetup() {
+        val dialog = newDialog().apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
+        val direction = AppLanguage.direction(draft.current.language)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = direction
+            setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(16))
+        }
+        panel.addView(ui.text("إعداد سريع", 22f), LinearLayout.LayoutParams(-1, ui.dp(44)))
+        fun step(key: String, title: String, detail: String, action: () -> Unit): View {
+            val item = ui.row(title, detail, "", {}, action).apply {
+                tag = key
+                id = View.generateViewId()
+            }
+            panel.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(8) })
+            return item
+        }
+        val preview = step("setup_preview", "جرّب أفق بملء الشاشة", "شاهد أفق، ثم اضغط رجوع للعودة إلى الإعداد السريع.") {
+            openFullScreenPreview()
+        }
+        val city = step("setup_city", "اختر مدينة الصلاة", "اختيار المدينة يفعّل المواقيت بعد حفظ التغييرات.") {
+            val cities = SaudiCities.all
+            val current = draft.current.smart
+            choose("اختر مدينة الصلاة", cities.map { it.arabic }, cities.indexOfFirst { it.id == current.prayerCity }.coerceAtLeast(0), restoreFocusOnPick = false) { index ->
+                dialogFocus.remove(dialog)
+                dialog.dismiss()
+                section = 3
+                val selected = cities[index]
+                change("prayer_city", "اضغط حفظ التغييرات لاعتماد مدينة الصلاة") {
+                    copy(smart = smart.copy(prayers = true, prayerCity = selected.id))
+                }
+                if (draft.dirty) save.requestFocus()
+                else updateUi("مدينة الصلاة محفوظة")
+            }
+        }
+        val activation = step("setup_activate", "فعّل أفق كشاشة توقف", "افتح إعدادات التلفزيون واختر أفق. التطبيق لا يغيّرها تلقائيًا.") {
+            try {
+                // Do not change the system screensaver on behalf of the user.
+                startActivity(Intent(Settings.ACTION_DREAM_SETTINGS))
+            } catch (_: ActivityNotFoundException) {
+                showScreensaverHelp()
+            } catch (_: SecurityException) {
+                showScreensaverHelp()
+            }
+        }
+        preview.nextFocusDownId = city.id
+        city.nextFocusUpId = preview.id
+        city.nextFocusDownId = activation.id
+        activation.nextFocusUpId = city.id
+        TvDialogSurface.show(dialog, panel, ThemeManager.get(ui.themeIndex), ui.dp(590), direction)
+        preview.requestFocus()
+    }
+
+    private fun showScreensaverHelp() {
+        val dialog = newDialog().apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(16))
+        }
+        panel.addView(ui.text("فعّل أفق كشاشة توقف", 22f), LinearLayout.LayoutParams(-1, ui.dp(48)))
+        panel.addView(ui.text("افتح إعدادات التلفزيون ← تفضيلات الجهاز أو النظام ← شاشة التوقف. اختر أفق إذا ظهر في القائمة؛ بعض الأجهزة لا تتيح اختيار شاشة توقف خارجية.", 17f),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(12) })
+        val close = button("رجوع", "setup_help_close") { dialog.dismiss() }
+        panel.addView(close, LinearLayout.LayoutParams(-1, ui.dp(46)))
+        TvDialogSurface.show(dialog, panel, ThemeManager.get(ui.themeIndex), ui.dp(590), AppLanguage.direction(draft.current.language))
+        close.requestFocus()
+    }
+
     private fun persist() {
         repository.save(draft.current)
         draft.update(repository.load())
         draft.markSaved()
         tabs[section].requestFocus()
+        refreshPrayerCacheStatus()
     }
 
     /** Bounded native dialog; scrolls rather than exceeding the safe area. */
-    private fun choose(title: String, labels: List<String>, selected: Int, scenes: Boolean = false, photos:List<BackgroundImage>?=null, available:Set<Int>?=null, commit: (Int) -> Unit) {
+    private fun choose(title: String, labels: List<String>, selected: Int, scenes: Boolean = false, photos:List<BackgroundImage>?=null, available:Set<Int>?=null, restoreFocusOnPick:Boolean=true, commit: (Int) -> Unit) {
         val dialog = newDialog().apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; layoutDirection = AppLanguage.direction(draft.current.language)
@@ -374,7 +519,9 @@ class SettingsActivity : Activity() {
         var focused: View? = null
         labels.forEachIndexed { index, label ->
             val item = ui.row(label, if (scenes && index == 0) "صور من المجموعات الثلاث." else if (index == selected) "اختيارك الحالي" else "اضغط موافق للاختيار", if (index == selected) "✓" else "", {}) {
-                dialog.dismiss(); commit(index)
+                if (!restoreFocusOnPick) dialogFocus.remove(dialog)
+                dialog.dismiss()
+                commit(index)
             }.apply { tag = "choice_$index" }
             if(available!=null && index !in available){item.setOnClickListener(null);item.isEnabled=false;item.isFocusable=false;item.isClickable=false;item.alpha=.4f}
             if (scenes || photos!=null) {
@@ -598,8 +745,18 @@ class SettingsActivity : Activity() {
             }
         }
     }
-    override fun onResume() { super.onResume(); studio.start() }
-    override fun onPause() { studio.stop(); super.onPause() }
+    override fun onResume() {
+        super.onResume()
+        refreshPrayerCacheStatus()
+        unobservePrayerCache = prayerCacheStatus.observe { refreshPrayerCacheStatus() }
+        studio.start()
+    }
+    override fun onPause() {
+        unobservePrayerCache?.invoke()
+        unobservePrayerCache = null
+        studio.stop()
+        super.onPause()
+    }
     override fun onDestroy() { destroying=true;importWorker.shutdownNow();dialogs.toList().forEach{it.dismiss()};dialogs.clear();dialogFocus.clear();studio.stop();thumbs.clear();super.onDestroy() }
     override fun onBackPressed() {
         if (tabs.none { it.hasFocus() }) { tabs[section].requestFocus(); return }

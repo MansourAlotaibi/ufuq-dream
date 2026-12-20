@@ -28,7 +28,9 @@ object WidgetRegistry {
 }
 data class WidgetZones(val clockHeight: Int, val panel: Rect)
 object SmartLayout {
-    fun zones(width:Int,height:Int,density:Float,settings:DisplaySettings,minimumFooter:Int=0):WidgetZones {
+    fun zones(width:Int,height:Int,density:Float,settings:DisplaySettings,minimumFooter:Int=0,
+              quietProfile:Boolean=false,footerVisible:Boolean=true):WidgetZones {
+        if(quietProfile)return place(width,height,density,if(footerVisible)36 else 0,minimumFooter=minimumFooter)
         val information=WidgetRegistry.enabled(settings).filter{it.slot==WidgetSlot.INFORMATION}
         val base=information.filterNot{it.id=="reflection"||it.id=="football"||it.id=="weather"||it.id=="occasion"}.sumOf{it.heightDp}
         return place(width,height,density,base+if(base==0)0 else 4,minimumFooter=minimumFooter)
@@ -155,7 +157,8 @@ class SmartPanel @JvmOverloads constructor(context: Context, private val changed
     fun stop(){active=false;renderKey="";weatherSession.stop();prayerApi.stop();footballSession.stop();contentSession.stop()}
     fun update(now: Instant, s: DisplaySettings, theme: AmbientTheme) {
         val savedOptions=SettingsRepository(context).load().smart
-        val key="${s.language}:${now.epochSecond/60}:${s.smart}:$savedOptions:${s.theme}:${s.hour24}:${s.latinDigits}:$weatherRevision:$prayerRevision:$footballRevision:$contentRevision"
+        val quiet=com.ufuq.dream.NightMode.quietProfile(java.util.Date.from(now),s.nightProfile)
+        val key="${s.language}:${now.epochSecond/60}:${s.smart}:$savedOptions:${s.theme}:${s.hour24}:${s.latinDigits}:$quiet:${s.nightDim}:$weatherRevision:$prayerRevision:$footballRevision:$contentRevision"
         if(key==renderKey)return
         renderKey=key
         val contentAllowed=com.ufuq.dream.reflection.ContentUpdatePolicy.consent(s.smart,savedOptions)
@@ -169,7 +172,7 @@ class SmartPanel @JvmOverloads constructor(context: Context, private val changed
         fun digits(value: String)=if(s.latinDigits)value else value.map { if(it in '0'..'9') '٠'+(it-'0') else it }.joinToString("")
         val ink=com.ufuq.dream.NightMode.fade(theme.ink,com.ufuq.dream.NightMode.textFactor(java.util.Date.from(now),s.nightDim))
         listOf(header,weather,weatherCredit).plus(prayerLabels).forEach { it.setTextColor(ink);it.setLinkTextColor(ink) }
-        header.visibility=if(options.prayers)View.VISIBLE else View.GONE;prayerRow.visibility=header.visibility
+        header.visibility=if(options.prayers)View.VISIBLE else View.GONE;prayerRow.visibility=if(quiet)View.GONE else header.visibility
         if(options.prayers) {
             try {
                 require(DeviceTime.valid(now.toEpochMilli()))
@@ -193,31 +196,38 @@ class SmartPanel @JvmOverloads constructor(context: Context, private val changed
                 val minutes=next?.let{(it.remaining.seconds+59)/60}
                 val countdown=minutes?.let{if(english)"${it/60}h ${it%60}m" else "${it/60} س و${it%60} د"}.orEmpty()
                 val remaining=next?.let{if(english)" · ${tr(it.entry.name)} in $countdown" else " · ${it.entry.name} بعد $countdown"}.orEmpty()
-                val heading=digits(tr(city.arabic)+(if(source.isBlank())"" else " · ${tr(source)}")+remaining)
+                val heading=digits(if(quiet)remaining.removePrefix(" · ")
+                    else tr(city.arabic)+(if(source.isBlank())"" else " · ${tr(source)}")+remaining)
+                if(quiet&&next==null){visibility=View.GONE;header.visibility=View.GONE}
                 header.text=android.text.SpannableString(heading).apply {
                     if(countdown.isNotEmpty())setSpan(android.text.style.ForegroundColorSpan(
                         com.ufuq.dream.NightMode.fade(theme.muted,com.ufuq.dream.NightMode.textFactor(java.util.Date.from(now),s.nightDim))),
                         length-digits(countdown).length,length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
 
-                val highlights=PrayerHighlights.at(now,entries,next)
-                val factor=com.ufuq.dream.NightMode.textFactor(java.util.Date.from(now),s.nightDim)
-                prayerLabels.forEachIndexed { i,label ->
-                    label.text=entries.getOrNull(i)?.let {
-                        val value="\uFFFC "+tr(it.name)+"\n\u2066"+com.ufuq.dream.TimePresentation.reading(it.instant,city.zoneId,s)+"\u2069"
-                        android.text.SpannableString(value).apply {
-                            val glyph=PrayerGlyph(i,com.ufuq.dream.NightMode.fade(if(i==highlights.current)theme.accent else theme.muted,factor)).apply {setBounds(0,0,dp(17),dp(17))}
-                            setSpan(android.text.style.ImageSpan(glyph,android.text.style.ImageSpan.ALIGN_BASELINE),0,1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        }
-                    }?:"—"
-                    label.setTextColor(when(i){
-                        highlights.current -> com.ufuq.dream.NightMode.fade(theme.accent,factor)
-                        else -> ink
-                    })
-                    val status=when(i){highlights.current->if(english)"Current" else "الحالية";highlights.next->if(english)"Next" else "القادمة";else->""}
-                    label.contentDescription=listOf(label.text.toString().replace("\uFFFC","").trim(),status).filter{it.isNotBlank()}.joinToString(" · ")
+                if(!quiet){
+                    val highlights=PrayerHighlights.at(now,entries,next)
+                    val factor=com.ufuq.dream.NightMode.textFactor(java.util.Date.from(now),s.nightDim)
+                    prayerLabels.forEachIndexed { i,label ->
+                        label.text=entries.getOrNull(i)?.let {
+                            val value="\uFFFC "+tr(it.name)+"\n\u2066"+com.ufuq.dream.TimePresentation.reading(it.instant,city.zoneId,s)+"\u2069"
+                            android.text.SpannableString(value).apply {
+                                val glyph=PrayerGlyph(i,com.ufuq.dream.NightMode.fade(if(i==highlights.current)theme.accent else theme.muted,factor)).apply {setBounds(0,0,dp(17),dp(17))}
+                                setSpan(android.text.style.ImageSpan(glyph,android.text.style.ImageSpan.ALIGN_BASELINE),0,1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            }
+                        }?:"—"
+                        label.setTextColor(when(i){
+                            highlights.current -> com.ufuq.dream.NightMode.fade(theme.accent,factor)
+                            else -> ink
+                        })
+                        val status=when(i){highlights.current->if(english)"Current" else "الحالية";highlights.next->if(english)"Next" else "القادمة";else->""}
+                        label.contentDescription=listOf(label.text.toString().replace("\uFFFC","").trim(),status).filter{it.isNotBlank()}.joinToString(" · ")
+                    }
                 }
-            } catch (_: Exception) { header.text=tr(if(!DeviceTime.valid(now.toEpochMilli()))"تحقق من تاريخ الجهاز ووقته" else "تعذّر التحقق من أوقات الصلاة");prayerLabels.forEach { it.text="—";it.contentDescription="—" } }
+            } catch (_: Exception) {
+                if(quiet){visibility=View.GONE;header.visibility=View.GONE}
+                else{header.text=tr(if(!DeviceTime.valid(now.toEpochMilli()))"تحقق من تاريخ الجهاز ووقته" else "تعذّر التحقق من أوقات الصلاة");prayerLabels.forEach { it.text="—";it.contentDescription="—" }}
+            }
         }else{prayerApi.stop()}
         reflectionBlock.visibility=if(options.hasReflection)View.VISIBLE else View.GONE
         if(reflectionBlock.visibility==View.VISIBLE) {

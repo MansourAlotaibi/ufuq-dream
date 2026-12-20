@@ -19,7 +19,10 @@ class AmbientDisplay @JvmOverloads constructor(
  private val zone=FrameLayout(context)
  internal val smartPanel=com.ufuq.dream.smart.SmartPanel(context){if(alive)refresh()}
  private var measuredFooter=0
- private fun widgetZones(w:Int,h:Int)=com.ufuq.dream.smart.SmartLayout.zones(w,h,resources.displayMetrics.density,settings,measuredFooter)
+ private var quietProfile=false
+ private fun widgetZones(w:Int,h:Int)=com.ufuq.dream.smart.SmartLayout.zones(
+  w,h,resources.displayMetrics.density,settings,measuredFooter,quietProfile,
+  smartPanel.visibility==android.view.View.VISIBLE)
  private fun hasEditorial()=settings.smart.weather || settings.smart.hasReflection || (settings.smart.football && com.ufuq.dream.smart.FootballTeams.find(settings.smart.footballTeam)!=null)
  private fun clockOnRight()=when {
   settings.clockPosition in 0..8 && settings.clockPosition%3!=1 -> settings.clockPosition%3==2
@@ -51,7 +54,7 @@ class AmbientDisplay @JvmOverloads constructor(
  private val prefetch=Runnable { if(alive && settings.imageMode==0 && settings.rotationMinutes>0){
   val now=android.os.SystemClock.elapsedRealtime()
   val next=MediaLibrary.selected(settings,rotation.index+1,startOffset)
-  backgroundRenderer.preload(next.photo.fileName,if(next.clip!=null)minOf(imageLimit,960)else imageLimit)
+  backgroundRenderer.preload(next.photo.fileName,if(next.clip!=null&&!quietProfile)minOf(imageLimit,960)else imageLimit)
  }}
  private var lastScene=-1
  private var transitioning=false
@@ -78,9 +81,11 @@ class AmbientDisplay @JvmOverloads constructor(
   if(transitioning)return
   val saved=settingsSource()
   val now=android.os.SystemClock.elapsedRealtime()
+  val clockNow=testNow?:presentationNow.apply{time=System.currentTimeMillis()}
+  val quiet=NightMode.quietProfile(clockNow,saved.nightProfile)
   val automatic=saved.imageMode==0&&saved.rotationMinutes>0
   val step=rotation.step(now,if(automatic)saved.rotationMinutes else 0,
-   isMotionBackground&&motionLayer.session.state==MotionState.PLAYING,atMotionBoundary)
+   !quiet&&isMotionBackground&&motionLayer.session.state==MotionState.PLAYING,atMotionBoundary)
   val media=MediaLibrary.selected(saved,step,startOffset)
   val photo=media.photo
   val selected=photo.category
@@ -92,24 +97,26 @@ class AmbientDisplay @JvmOverloads constructor(
    }.start()
    return
   }
+  quietProfile=quiet
   if(media.id!=lastImage)currentLuminance=null
-  isMotionBackground=media.clip!=null
+  val visibleClip=media.clip.takeUnless{quietProfile}
+  isMotionBackground=visibleClip!=null
   backgroundRenderer.motionPoster=isMotionBackground
   currentPhoto=photo
-  settings=saved.copy(photoCategory=selected,mode=0,intensity=1,alternate=false,dim=false,background=0)
+  val normalized=saved.copy(photoCategory=selected,mode=0,intensity=1,alternate=false,dim=false,background=0)
+  settings=if(quietProfile)NightMode.quietSettings(normalized)else normalized
   if(renderer==null||scene!=0){scene=0;build(0)}
   val theme=ThemeManager.get(settings.theme)
-  backgroundRenderer.configurePhoto(theme,photo,if(media.clip!=null)minOf(imageLimit,960)else imageLimit)
-  val clockNow=testNow?:presentationNow.apply{time=System.currentTimeMillis()}
-  rawNight=NightMode.backgroundDim(clockNow,saved.nightDim)
+  backgroundRenderer.configurePhoto(theme,photo,if(visibleClip!=null)minOf(imageLimit,960)else imageLimit)
+  rawNight=NightMode.backgroundDim(clockNow,settings.nightDim)
   backgroundRenderer.nightLevel=if(isMotionBackground)MotionContrastPolicy.nightDim(rawNight,currentLuminance)else rawNight
-  motionLayer.configure(if(alive)media.clip else null,if(photo.composition.left>.5f)0 else 1,backgroundRenderer.nightLevel)
+  motionLayer.configure(if(alive)visibleClip else null,if(photo.composition.left>.5f)0 else 1,backgroundRenderer.nightLevel)
   renderer?.setPlaceLabel(PlaceLabels.forMedia(context,media,settings.language))
   renderer?.update(clockNow,settings,theme)
   smartPanel.update(clockNow.toInstant(),settings,theme)
   UfuqFonts.apply(zone,settings);UfuqFonts.apply(smartPanel,settings);UfuqFonts.apply(smartPanel.supplements,settings)
   handler.removeCallbacks(rotate);handler.removeCallbacks(prefetch)
-  if(alive&&saved.imageMode==0&&saved.rotationMinutes>0){
+  if(alive&&automatic){
    val remaining=rotation.remaining(now,saved.rotationMinutes)
    // Once due, the playing clip's end callback advances the playlist. Never busy-poll.
    if(remaining>0){handler.postDelayed(rotate,remaining);handler.postDelayed(prefetch,(remaining-5000).coerceAtLeast(1000))}

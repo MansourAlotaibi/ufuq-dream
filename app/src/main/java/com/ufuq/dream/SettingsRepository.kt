@@ -24,7 +24,8 @@ data class DisplaySettings(
     val smart: com.ufuq.dream.smart.SmartSettings = com.ufuq.dream.smart.SmartSettings(),
     val language: String = "ar",
     val fontArabic: String = "default",
-    val fontEnglish: String = "default"
+    val fontEnglish: String = "default",
+    val nightProfile: Boolean = false
 ) : java.io.Serializable
 
 class SettingsRepository(context: Context) {
@@ -61,7 +62,8 @@ class SettingsRepository(context: Context) {
         smart=com.ufuq.dream.smart.SmartSettings.read(prefs),
         language=AppLanguage.normalize(prefs.getString("app_language","ar").orEmpty()),
         fontArabic=UfuqFonts.normalize(prefs.getString("font_ar_family","default").orEmpty(),"ar"),
-        fontEnglish=UfuqFonts.normalize(prefs.getString("font_en_family","default").orEmpty(),"en")
+        fontEnglish=UfuqFonts.normalize(prefs.getString("font_en_family","default").orEmpty(),"en"),
+        nightProfile=prefs.getBoolean("night_profile", false)
     )
     /** Atomic snapshot write; unexposed legacy choices are not overwritten. */
     fun save(value: DisplaySettings) {
@@ -80,6 +82,7 @@ class SettingsRepository(context: Context) {
             .putInt("rotation_minutes",value.rotationMinutes).putBoolean("show_seconds",value.seconds)
             .putString("app_language",AppLanguage.normalize(value.language))
             .putBoolean("latin_digits", value.language=="en").putBoolean("night_dim", value.nightDim)
+            .putBoolean("night_profile",value.nightProfile)
         // Mirror only a user-confirmed fixed scene for old-version compatibility.
         // Theme is independent of scene/category from 0.6 onward.
         val previous=prefs.getInt("clock_position",ClockPlacement.AUTOMATIC)

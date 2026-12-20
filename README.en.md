@@ -1,8 +1,12 @@
 # Ufuq Dream — Saudi cinematic ambient display
 
-[العربية](README.md) · **[Download 0.12.2-rc1 APK](https://github.com/MansourAlotaibi/ufuq-dream/releases/tag/v0.12.2-rc1)** · [Install](docs/INSTALL.md)
+[العربية](README.md) · **[Download 0.13.0-rc1 APK](https://github.com/MansourAlotaibi/ufuq-dream/releases/tag/v0.13.0-rc1)** · [Install](docs/INSTALL.md)
 
 Free Android TV / Google TV screensaver, Android 9 / API 28+, landscape and D-pad. No ads, accounts or analytics. The owner accepted the unified fixture/reading card, compact corner weather and original prayer period glyphs on a first-generation Mi Box S. The final dev4 automatic-library cleanup installed successfully; ADB subsequently went offline, so its post-install smoke check is incomplete. This remains RC: independent signing-key recovery, isolated production-signed TV acceptance, current endurance and wider hardware are not verified.
+
+## New in 0.13.0-rc1
+
+Full-screen preview, Quick setup for the prayer city and TV picker, an optional 10 PM–6:30 AM night profile, and saved prayer coverage in Settings. [Release notes](docs/0.13.0/RELEASE.md).
 
 ## Included
 
@@ -30,7 +34,7 @@ No personal video is bundled: redistribution permission for privately tested foo
 
 Download the signed APK and SHA256SUMS, verify integrity, install using your TV's trusted installer, open Ufuq, customize and Save. Select it in native Screensaver/Daydream settings. Manufacturers can restrict selection; no ADB or launcher replacement is required. Updates from prior production releases keep the same production certificate. Debug installations use a different key: never uninstall or clear data simply to bypass a mismatch. [Upgrade/rollback](docs/UPGRADE-ROLLBACK.md).
 
-Build with JDK 17/21 and SDK/build-tools 34: `./gradlew assembleDebug assembleRelease lintDebug lintRelease test`. CI runs Temurin 17, limited offline source/media gates and unit tests. Host tests do not certify TV decoder performance or endurance. [Release results/limits](docs/0.12.2/RELEASE.md).
+Build with JDK 17/21 and SDK/build-tools 34: `./gradlew assembleDebug assembleRelease lintDebug lintRelease test`. CI runs Temurin 17, limited offline source/media gates and unit tests. Host tests do not certify TV decoder performance or endurance. [Release results/limits](docs/0.13.0/RELEASE.md).
 
 Network widgets default off and require explicit Save. Only selected city-centre coordinates/calculation parameters or team IDs are sent while visible. No precise location permission, tracking, background listener or media upload. [Privacy](PRIVACY.md).
 

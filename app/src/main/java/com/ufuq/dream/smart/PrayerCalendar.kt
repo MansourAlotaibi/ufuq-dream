@@ -32,7 +32,12 @@ class PrayerCalendarCache(context:Context) {
     private var memoRaw:String?=null
     private var memo:PrayerCalendar?=null
     private fun key(query:PrayerRequest)="${query.city.id}:${query.apiMethod}:${query.hanafi}"
-    fun load(query:PrayerRequest,now:Long):PrayerCalendar?=try {
+    fun load(query:PrayerRequest,now:Long):PrayerCalendar? =
+        validatedSnapshot(query,now)?.takeIf{it.read(query)!=null}
+
+    /** For settings status only as well as date-checked reads: validates the stored
+     * range even when today is no longer inside it. Never render directly from this. */
+    @Synchronized internal fun validatedSnapshot(query:PrayerRequest,now:Long):PrayerCalendar?=try {
         if(!DeviceTime.valid(now))null else prefs.getString(key(query),null)?.let { raw ->
             val snapshot=if(raw==memoRaw)memo!! else {
                 require(raw.length<=PrayerCalendarParsing.MAX_BYTES*2)
@@ -44,7 +49,7 @@ class PrayerCalendarCache(context:Context) {
                 require(envelope.getInt("method")==query.apiMethod&&envelope.getBoolean("hanafi")==query.hanafi)
                 PrayerCalendarParsing.parse(envelope.getString("response"),start,fetched).also{memoRaw=raw;memo=it}
             }
-            snapshot.takeIf{it.fetchedAt<=now+60000&&query.date>=it.start.date&&query.date<it.start.date.plusDays(30)}
+            snapshot.takeIf{it.fetchedAt<=now+60000&&it.start.copy(date=query.date)==query}
         }
     }catch(_:Exception){null}
     @Synchronized fun write(query:PrayerRequest,raw:String,now:Long){

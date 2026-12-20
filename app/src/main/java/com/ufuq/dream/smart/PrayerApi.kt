@@ -157,7 +157,12 @@ class PrayerApiSession(context: Context,private val changed: () -> Unit,private 
     var loading=false;private set
     var failed=false;private set
     fun start(){active=true}
-    fun read(query: PrayerRequest,now: Long)=if(DeviceTime.valid(now))calendar.load(query,now)?.read(query)?:cache.read(query,now) else null
+    fun read(query: PrayerRequest, now: Long): ApiPrayerDay? {
+        if (!DeviceTime.valid(now)) return null
+        val today = Instant.ofEpochMilli(now).atZone(query.city.zoneId).toLocalDate()
+        if (query.date != today && query.date != today.plusDays(1)) return null
+        return calendar.load(query,now)?.read(query) ?: cache.read(query,now)
+    }
     fun refresh(query: PrayerRequest,now: Long,allowed: Boolean){
         if(!active||!allowed||loading)return
         if(!DeviceTime.valid(now)){failed=true;return}

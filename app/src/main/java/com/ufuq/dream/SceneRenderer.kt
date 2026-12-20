@@ -68,7 +68,7 @@ class ClockSceneRenderer(private val context:Context,private val scene:Int):Scen
  first.textSize=20f;second.textSize=18f
  first.setTextColor(NightMode.fade(theme.ink,night));second.setTextColor(NightMode.fade(if(s.clockPosition>=0)theme.ink else theme.muted,night))
  eyebrow.text=AppLanguage.text("أُفُق",s.language)+"  /  "+placeLabel.ifBlank{AppLanguage.text("مشاهد سعودية",s.language)}
- eyebrow.visibility=View.VISIBLE;eyebrow.setTextColor(NightMode.fade(if(s.clockPosition>=0)theme.ink else theme.accent,night))
+ eyebrow.visibility=if(NightMode.quietProfile(now,s.nightProfile))View.GONE else View.VISIBLE;eyebrow.setTextColor(NightMode.fade(if(s.clockPosition>=0)theme.ink else theme.accent,night))
  occasion.text=com.ufuq.dream.reflection.Occasions.label(now.toInstant(),s.smart.occasion,s.language,s.smart.occasionName,s.smart.occasionDate)
  occasion.visibility=if(occasion.text.isBlank())View.GONE else View.VISIBLE
  occasion.textDirection=if(s.language=="en")View.TEXT_DIRECTION_FIRST_STRONG_LTR else View.TEXT_DIRECTION_FIRST_STRONG_RTL

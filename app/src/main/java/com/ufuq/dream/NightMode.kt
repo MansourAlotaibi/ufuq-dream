@@ -18,10 +18,31 @@ object NightMode {
     private const val RAMP_START = 22 * 60
     private const val DARK_UNTIL = 5 * 60
 
+    private fun localMinute(now: Date): Int {
+        val calendar = Calendar.getInstance().apply { time = now }
+        return calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+    }
+
+    /** Follows the TV's local clock, not the prayer city's time zone. */
+    fun quietProfile(now: Date, enabled: Boolean): Boolean {
+        if (!enabled) return false
+        val minute = localMinute(now)
+        return minute >= RAMP_START || minute < DARK_UNTIL + RAMP_MINUTES
+    }
+
+    /** A render-only copy; keep the full daytime preferences in storage and the draft. */
+    internal fun quietSettings(saved: DisplaySettings) = saved.copy(
+        gregorian = false, hijri = false, seconds = false,
+        greeting = false, greetingMode = 3, intensity = 0, nightDim = true,
+        smart = saved.smart.copy(
+            weather = false, reflectionMode = 0, football = false,
+            adhkar = false, occasion = 0, contentUpdates = false
+        )
+    )
+
     /** 0 = daytime/evening, 1 = deepest night. */
     fun level(now: Date): Float {
-        val calendar = Calendar.getInstance().apply { time = now }
-        val minute = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+        val minute = localMinute(now)
         return when {
             minute >= RAMP_START -> ((minute - RAMP_START).toFloat() / RAMP_MINUTES).coerceAtMost(1f)
             minute < DARK_UNTIL -> 1f

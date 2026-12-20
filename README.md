@@ -4,11 +4,11 @@
 
 A free, open-source Saudi cinematic screensaver for Android TV. Native Kotlin Views, Arabic/English, offline core, no ads, accounts or analytics.
 
-**[تحميل APK / Download APK](https://github.com/MansourAlotaibi/ufuq-dream/releases/tag/v0.12.2-rc1)** · [التثبيت / Installation](docs/INSTALL.md) · [English guide](README.en.md) · [حقوق المحتوى / Credits](THIRD_PARTY_NOTICES.md)
+**[تحميل APK / Download APK](https://github.com/MansourAlotaibi/ufuq-dream/releases/tag/v0.13.0-rc1)** · [التثبيت / Installation](docs/INSTALL.md) · [English guide](README.en.md) · [حقوق المحتوى / Credits](THIRD_PARTY_NOTICES.md)
 
 ## الإصدار الحالي
 
-**0.12.2-rc1 — تنسيق موحد ومكتبة تلقائية.** الطقس كبسولة صغيرة في الزاوية، والمباراة والنص الديني في بطاقة واحدة بفاصل. تتقلص البطاقة حسب المحتوى وتختفي إذا كان فارغًا. رموز صغيرة بجانب الصلوات دون تغيير المواقيت. تحديث النصوص تلقائي كل 15 يومًا عند توفر الإنترنت أثناء الاستخدام، دون خيار منفصل. اعتمد المالك التنسيق على Mi Box؛ ثُبّت تحديث dev4 بنجاح ثم انقطع ADB، لذلك فحص التشغيل الأخير غير مكتمل. يبقى الإصدار RC إلى حين استكمال استعادة مفتاح التوقيع واختبارات الإنتاج والتحمل والأجهزة الأوسع. [الفحص والقيود](docs/0.12.2/RELEASE.md).
+**0.13.0-rc1 — إعداد سريع ووضع ليل اختياري.** جرّب أفق بملء الشاشة، اختر مدينة الصلاة، وافتح إعدادات التفعيل. يعرض وضع الليل شاشة أهدأ من 10 مساءً إلى 6:30 صباحًا عند تفعيله. حالة حفظ المواقيت تظهر في الإعدادات فقط. [التفاصيل وحدود الاختبار](docs/0.13.0/RELEASE.md).
 
 ## التجربة
 

@@ -1,3 +1,9 @@
+# 0.13.0-rc1 — Quick setup and optional night profile
+
+- Try the saved setup full screen, or open Quick setup to preview, choose a prayer city and reach the TV's screensaver picker. Choosing a city only stages the change; Ufuq never selects a screensaver for you.
+- Optional night profile follows the TV clock from 22:00 to 06:30. It uses still artwork, a clock and the next prayer when available, then restores the daytime display. Existing settings keep their previous behavior unless enabled.
+- Prayer settings show valid saved coverage by city, including an explicit offline calculation, missing-cache or expired state. An unavailable next prayer never shows a stale countdown.
+
 # 0.12.2-rc1 - Unified ambient information and automatic text library
 
 - Compact weather capsule in the outside corner; muted source attribution retained. Hide weather readings older than three hours instead of a technical stale-reading banner; offline/unavailable states remain honest.
